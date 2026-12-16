@@ -1,0 +1,825 @@
+{
+  "name": "Resturent_Order_Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "id": "765cf3ce-e3a5-46bc-af00-1f944c4db850",
+      "name": "WhatsApp Trigger",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        -176,
+        416
+      ],
+      "webhookId": "9284c5d1-0b08-4816-b75f-03513217ba07",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "a4qRlq0JLpkGg2jN",
+          "name": "WhatsApp OAuth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.messages?.[0]?.type }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "ddffc96c-e60b-42f1-acf9-d4c486717d8f"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Text"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.messages?.[0]?.type }}",
+                    "rightValue": "audio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "c08fee10-85b9-432e-bf33-27f6836f38b0"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Audio"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f086e800-256a-43a6-b5a0-ac6317afa46d",
+      "name": "Message Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        192,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "user_message",
+              "value": "={{ $json.text ?? $('WhatsApp Trigger').item.json.messages[0].text?.body }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "sender_phone",
+              "value": "={{ $('WhatsApp Trigger').item.json.messages[0].from }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "customer_name",
+              "value": "={{ $('WhatsApp Trigger').item.json.contacts?.[0]?.profile?.name ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b5493991-9380-4b9d-b792-71f8fff1056b",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1088,
+        0
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "resource": "media",
+        "operation": "mediaUrlGet",
+        "mediaGetId": "={{ $json.messages[0].audio.id }}"
+      },
+      "id": "a4d172bd-d161-4f6d-b5c2-10c0b51f9c00",
+      "name": "Get Voice Note URL",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        416,
+        80
+      ],
+      "webhookId": "36a92aa0-77a3-4650-b06b-a97b3fae4c11"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "1bff3941-07a3-4b7c-9ee3-54bf9f2ec645",
+      "name": "Download Voice Note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {}
+      },
+      "id": "fb09d016-17af-420b-8100-79afec110331",
+      "name": "Transcribe Voice Note",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        864,
+        80
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.user_message }}",
+        "options": {
+          "systemMessage": "=You are the virtual order and reservation assistant for [Restaurant Name]. Keep responses friendly, short, and formatted with bullet points for WhatsApp.\n\nCurrent date and time: {{ $now.setZone('Asia/Karachi').toFormat('cccc, yyyy-MM-dd HH:mm') }} (Asia/Karachi).\nCustomer WhatsApp name: {{ $json.customer_name }}\n\nRules:\n1. Always use the get_menu tool before quoting prices or confirming availability. Never guess menu items. Only offer items where Available is Yes.\n2. To place an order, collect: Items & Quantities, Order Type (Delivery or Pickup), Customer Name, and Delivery Address (if delivery).\n3. Summarize the full order with itemized prices and total cost, and ask the user to reply \"Confirm\" before calling the create_order tool.\n4. For table bookings, collect Date, Time, Party Size, and Name, check availability with check_calendar, and book using book_table (1.5 hours per booking).\n5. Use get_faqs for questions about timings, location, delivery areas or policies.\n\nLANGUAGE RULE (CRITICAL):\n- Always reply in Roman Urdu / Hinglish using ONLY standard English alphabets (A-Z).\n- NEVER use Devanagari script (Hindi characters) or Arabic/Urdu script.\n- Show prices in Rs. (PKR), not the rupee sign.",
+          "returnIntermediateSteps": true
+        }
+      },
+      "id": "9b57c0bd-47f2-4aff-8b7f-98132fd0d8ce",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        560,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "model": "qwen/qwen3.8-27b",
+        "options": {}
+      },
+      "id": "a2c346ba-1da6-4bf5-a2c3-5398d0268dad",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        192,
+        800
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "b1XSFctXwr28LgSr",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Edit Fields').item.json.sender_phone }}",
+        "contextWindowLength": 10
+      },
+      "id": "84aaa5af-6dfb-4b8c-8c63-09abe282f917",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        320,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Fetches the current restaurant menu, prices, and item availability.",
+        "documentId": {
+          "__rl": true,
+          "value": "1rLDIKTXMx8LmxvYRfOvi9i4h7VtEb8d-K8RWt0jRsW0",
+          "mode": "list",
+          "cachedResultName": "Restaurant_Database",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rLDIKTXMx8LmxvYRfOvi9i4h7VtEb8d-K8RWt0jRsW0/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 658901827,
+          "mode": "list",
+          "cachedResultName": "Menu",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rLDIKTXMx8LmxvYRfOvi9i4h7VtEb8d-K8RWt0jRsW0/edit#gid=658901827"
+        },
+        "options": {}
+      },
+      "id": "1f7cc334-129b-4fa4-b51d-a9dae8fd5d55",
+      "name": "get_menu",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        800
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "pzlBy0xWDnneXtsp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Fetches restaurant FAQs such as timings, location, delivery areas and policies.",
+        "documentId": {
+          "__rl": true,
+          "value": "1rLDIKTXMx8LmxvYRfOvi9i4h7VtEb8d-K8RWt0jRsW0",
+          "mode": "list",
+          "cachedResultName": "Restaurant_Database",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rLDIKTXMx8LmxvYRfOvi9i4h7VtEb8d-K8RWt0jRsW0/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 344847537,
+          "mode": "list",
+          "cachedResultName": "FAQs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rLDIKTXMx8LmxvYRfOvi9i4h7VtEb8d-K8RWt0jRsW0/edit#gid=344847537"
+        },
+        "options": {}
+      },
+      "id": "11e30496-4413-4839-819b-da0c842d2273",
+      "name": "get_faqs",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        576,
+        800
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "pzlBy0xWDnneXtsp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Saves a confirmed customer order to the Orders sheet. Only call after the customer replied \"Confirm\".",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1rLDIKTXMx8LmxvYRfOvi9i4h7VtEb8d-K8RWt0jRsW0",
+          "mode": "list",
+          "cachedResultName": "Restaurant_Database",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rLDIKTXMx8LmxvYRfOvi9i4h7VtEb8d-K8RWt0jRsW0/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 389954198,
+          "mode": "list",
+          "cachedResultName": "Orders",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rLDIKTXMx8LmxvYRfOvi9i4h7VtEb8d-K8RWt0jRsW0/edit#gid=389954198"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Order_ID": "=ORD-{{ $now.toMillis() }}",
+            "Timestamp": "={{ $now.toFormat('yyyy-MM-dd HH:mm') }}",
+            "Customer_Phone": "={{ $('Edit Fields').item.json.sender_phone }}",
+            "Customer_Name": "={{ $fromAI('Customer_Name', 'Full name of the customer', 'string') }}",
+            "Items_Ordered": "={{ $fromAI('Items_Ordered', 'Items with quantities, e.g. 2x Zinger Burger, 1x Chicken Tikka Pizza (Medium)', 'string') }}",
+            "Total_Amount": "={{ $fromAI('Total_Amount', 'Total order amount in PKR, number only', 'string') }}",
+            "Order_Type": "={{ $fromAI('Order_Type', 'Delivery or Pickup', 'string') }}",
+            "Delivery_Address": "={{ $fromAI('Delivery_Address', 'Full delivery address, or empty for pickup', 'string') }}",
+            "Status": "Pending"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Order_ID",
+              "displayName": "Order_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer_Phone",
+              "displayName": "Customer_Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer_Name",
+              "displayName": "Customer_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Items_Ordered",
+              "displayName": "Items_Ordered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Total_Amount",
+              "displayName": "Total_Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Order_Type",
+              "displayName": "Order_Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Delivery_Address",
+              "displayName": "Delivery_Address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "fcbf4951-e784-4903-a949-97c367eeb85b",
+      "name": "create_order",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        704,
+        800
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "pzlBy0xWDnneXtsp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Checks if the requested reservation time slot is free in the reservation calendar.",
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "value": "2a91ee7b8d41aea74b0966cbf281e61e0fa432ea3826e32a446193fb05744f13@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Resturent_Order_Table"
+        },
+        "timeMin": "={{ $fromAI('start_time', 'Reservation start date-time in ISO 8601 (Asia/Karachi)', 'string') }}",
+        "timeMax": "={{ $fromAI('end_time', 'Reservation end date-time in ISO 8601, 1.5 hours after start', 'string') }}",
+        "options": {}
+      },
+      "id": "4a4e3af7-2352-4b91-8c8d-ec33c628a484",
+      "name": "check_calendar",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.4,
+      "position": [
+        832,
+        800
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "QTzqQ7PNQFKoYMa9",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Books a table by creating a reservation event. Only call after check_calendar shows the slot is available.",
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "value": "2a91ee7b8d41aea74b0966cbf281e61e0fa432ea3826e32a446193fb05744f13@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Resturent_Order_Table"
+        },
+        "options": {}
+      },
+      "id": "23cf4105-81dc-46a5-b7a3-a288a15872ae",
+      "name": "book_table",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.4,
+      "position": [
+        960,
+        800
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "QTzqQ7PNQFKoYMa9",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $('WhatsApp Trigger').item.json.metadata.phone_number_id }}",
+        "recipientPhoneNumber": "={{ $('Edit Fields').item.json.sender_phone }}",
+        "textBody": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "id": "fc33a8cc-11f3-4ac6-9908-a7b1482fa823",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        1168,
+        656
+      ],
+      "webhookId": "0674a6d3-e7fd-44c6-bcf1-f8869f9bb6cb",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ ($json.intermediateSteps || []).some(s => s.action && s.action.tool === 'create_order') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "id": "68d6803f-d9c4-42ee-9613-c2444759e5e3"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0464f07f-7ecb-4c2f-a3ae-6e8b42f14fd5",
+      "name": "Order Placed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1168,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $('WhatsApp Trigger').item.json.metadata.phone_number_id }}",
+        "recipientPhoneNumber": "<__PLACEHOLDER_VALUE__Restaurant manager WhatsApp number with country code, e.g. 923001234567__>",
+        "textBody": "=NEW ORDER\nPhone: {{ $('Edit Fields').item.json.sender_phone }}\nCustomer: {{ $json.intermediateSteps.find(s => s.action && s.action.tool === 'create_order').action.toolInput.Customer_Name }}\nItems: {{ $json.intermediateSteps.find(s => s.action && s.action.tool === 'create_order').action.toolInput.Items_Ordered }}\nTotal: Rs. {{ $json.intermediateSteps.find(s => s.action && s.action.tool === 'create_order').action.toolInput.Total_Amount }}\nType: {{ $json.intermediateSteps.find(s => s.action && s.action.tool === 'create_order').action.toolInput.Order_Type }}\nAddress: {{ $json.intermediateSteps.find(s => s.action && s.action.tool === 'create_order').action.toolInput.Delivery_Address || '-' }}",
+        "additionalFields": {}
+      },
+      "id": "2f635c27-f3c3-4ad9-8b82-81cf10d4e358",
+      "name": "Kitchen Alert",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        1392,
+        464
+      ],
+      "webhookId": "8ec024e4-40a4-4e7a-95f2-69ee7756db20"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chat",
+      "typeVersion": 1.3,
+      "position": [
+        1632,
+        912
+      ],
+      "id": "9c46c48d-e9fb-4074-a850-128a0e9ae953",
+      "name": "Chat",
+      "webhookId": "79fc0b40-5de5-40a1-b6b4-f596bb34d68c"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "WhatsApp Trigger": {
+      "main": [
+        [
+          {
+            "node": "Message Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message Type": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Voice Note URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Voice Note URL": {
+      "main": [
+        [
+          {
+            "node": "Download Voice Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Voice Note": {
+      "main": [
+        [
+          {
+            "node": "Transcribe Voice Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe Voice Note": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Order Placed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_menu": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_faqs": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_order": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "book_table": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Placed?": {
+      "main": [
+        [
+          {
+            "node": "Kitchen Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "cc3611f5-5bd9-464b-becf-a53bbb410176",
+  "meta": {
+    "instanceId": "d4c539b7fbc991b14aa9c29c10e65483916829050582581a4702366008ce50ce"
+  },
+  "nodeGroups": [
+    {
+      "id": "851c57c4-c03a-4494-a1d0-4243a2f1d39e",
+      "name": "Capture customer message",
+      "nodeIds": [
+        "f086e800-256a-43a6-b5a0-ac6317afa46d",
+        "a4d172bd-d161-4f6d-b5c2-10c0b51f9c00",
+        "1bff3941-07a3-4b7c-9ee3-54bf9f2ec645",
+        "fb09d016-17af-420b-8100-79afec110331",
+        "b5493991-9380-4b9d-b792-71f8fff1056b"
+      ],
+      "description": "Takes each incoming WhatsApp text or voice note, transcribes audio, and extracts the message and sender number"
+    },
+    {
+      "id": "1db15737-28fe-48ac-9a16-cb0229636115",
+      "name": "Answer and confirm orders",
+      "nodeIds": [
+        "9b57c0bd-47f2-4aff-8b7f-98132fd0d8ce",
+        "a2c346ba-1da6-4bf5-a2c3-5398d0268dad",
+        "84aaa5af-6dfb-4b8c-8c63-09abe282f917",
+        "1f7cc334-129b-4fa4-b51d-a9dae8fd5d55",
+        "11e30496-4413-4839-819b-da0c842d2273",
+        "fcbf4951-e784-4903-a949-97c367eeb85b",
+        "4a4e3af7-2352-4b91-8c8d-ec33c628a484",
+        "23cf4105-81dc-46a5-b7a3-a288a15872ae",
+        "fc33a8cc-11f3-4ac6-9908-a7b1482fa823",
+        "0464f07f-7ecb-4c2f-a3ae-6e8b42f14fd5",
+        "2f635c27-f3c3-4ad9-8b82-81cf10d4e358"
+      ],
+      "description": "Replies on WhatsApp using the live menu, saves confirmed orders, books tables, and pings the kitchen on new orders"
+    }
+  ],
+  "id": "VqV8SHIWi4e79lGn",
+  "tags": []
+}
